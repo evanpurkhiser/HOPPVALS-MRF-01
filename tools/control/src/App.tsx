@@ -23,23 +23,7 @@ const configArg = (value: string) => {
   return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 };
 
-export default function App() {
-  const clientRef = useRef<DeviceClient | null>(null);
-  if (clientRef.current === null) clientRef.current = new DeviceClient();
-  const client = clientRef.current;
-
-  const [ip, setIp] = useState("10.0.0.135");
-  const [status, setStatus] = useState<Status>("disconnected");
-  const [log, setLog] = useState<LogEntry[]>([]);
-  const [live, setLive] = useState<ConfigValues>({});
-  const [edits, setEdits] = useState<ConfigValues>({});
-  const [rpm, setRpm] = useState(40);
-  const [moving, setMoving] = useState<"raise" | "lower" | null>(null);
-  const [homing, setHoming] = useState(false);
-  const [pct, setPct] = useState(50);
-  const [seeking, setSeeking] = useState(false);
-  const [raw, setRaw] = useState("");
-  const [position, setPosition] = useState<Position | null>(null);
+function useDarkTheme() {
   const [dark, setDark] = useState(() =>
     document.documentElement.classList.contains("dark"),
   );
@@ -57,6 +41,20 @@ export default function App() {
     });
   }, []);
 
+  return {dark, toggleTheme};
+}
+
+function useBlindConnection() {
+  const clientRef = useRef<DeviceClient | null>(null);
+  if (clientRef.current === null) clientRef.current = new DeviceClient();
+  const client = clientRef.current;
+
+  const [ip, setIp] = useState("10.0.0.135");
+  const [status, setStatus] = useState<Status>("disconnected");
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [live, setLive] = useState<ConfigValues>({});
+  const [edits, setEdits] = useState<ConfigValues>({});
+  const [position, setPosition] = useState<Position | null>(null);
   // Wire client callbacks once.
   useEffect(() => {
     client.onStatus = setStatus;
@@ -89,6 +87,16 @@ export default function App() {
     void refreshConfig();
     client.send("pos").catch(() => {});
   }, [status, refreshConfig, client]);
+
+  return {client, ip, setIp, status, log, live, edits, setEdits, position, refreshConfig, connect, disconnect};
+}
+
+function useBlindMotion(client: DeviceClient, status: Status) {
+  const [rpm, setRpm] = useState(40);
+  const [moving, setMoving] = useState<"raise" | "lower" | null>(null);
+  const [homing, setHoming] = useState(false);
+  const [pct, setPct] = useState(50);
+  const [seeking, setSeeking] = useState(false);
 
   // ── Motion ────────────────────────────────────────────────────────────
   const stop = useCallback(() => {
@@ -242,6 +250,17 @@ export default function App() {
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [move, stop]);
+
+  return {rpm, setRpm, moving, homing, pct, setPct, seeking, stop, move, home, gotoPct};
+}
+
+export default function App() {
+  const {dark, toggleTheme} = useDarkTheme();
+  const {client, ip, setIp, status, log, live, edits, setEdits, position, refreshConfig, connect, disconnect} =
+    useBlindConnection();
+  const {rpm, setRpm, moving, homing, pct, setPct, seeking, stop, move, home, gotoPct} =
+    useBlindMotion(client, status);
+  const [raw, setRaw] = useState("");
 
   // ── Config editing ────────────────────────────────────────────────────
   const setEdit = (key: string, value: string) =>
